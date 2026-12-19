@@ -2,6 +2,7 @@ package pms
 
 import (
 	"slices"
+	"time"
 )
 
 // Vacancy は、ある部屋タイプのある夜に売れる部屋の数。
@@ -12,7 +13,8 @@ type Vacancy struct {
 }
 
 // Availability は日程の夜ごと、部屋タイプごとの空きを返す。
-func (h *Hotel) Availability(s Stay) []Vacancy {
+// now の営業日の夜は、清掃済みの部屋の数までしか売らない。
+func (h *Hotel) Availability(s Stay, now time.Time) []Vacancy {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ids := make([]RoomTypeID, 0, len(h.roomTypes))
@@ -20,28 +22,71 @@ func (h *Hotel) Availability(s Stay) []Vacancy {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
+	today := BusinessDate(now)
 	var vs []Vacancy
 	for _, id := range ids {
 		for _, d := range s.Nights() {
-			vs = append(vs, Vacancy{RoomTypeID: id, Date: d, Rooms: h.vacancy(id, d)})
+			vs = append(vs, Vacancy{RoomTypeID: id, Date: d, Rooms: h.vacancy(id, d, today)})
 		}
 	}
 	return vs
 }
 
-func (h *Hotel) vacancy(typeID RoomTypeID, d Date) int {
-	n := 0
+// vacancy は部屋タイプの部屋数から、夜 d を使う予約の数を引く。
+// d が今日なら、清掃済みで、使用中でも割り当て済みでもない部屋の数を、
+// 部屋が決まっていない予約の数より多く売らない。
+func (h *Hotel) vacancy(typeID RoomTypeID, d, today Date) int {
+	rooms, unassigned := 0, 0
 	for _, r := range h.rooms {
 		if r.RoomTypeID == typeID {
-			n++
+			rooms++
 		}
 	}
 	for _, r := range h.reservations {
-		if r.RoomTypeID == typeID && r.Stay.contains(d) {
-			n--
+		if r.RoomTypeID == typeID && h.occupies(r, d) {
+			rooms--
+			if h.assignmentOn(r.ID, d) == nil {
+				unassigned++
+			}
 		}
 	}
-	return n
+	if d != today {
+		return max(rooms, 0)
+	}
+	ready := 0
+	for _, r := range h.rooms {
+		if r.RoomTypeID == typeID && r.Cleaning == Clean && !h.roomInUse(r.Number) && !h.roomHeldOn(r.Number, d) {
+			ready++
+		}
+	}
+	return max(min(rooms, ready-unassigned), 0)
+}
+
+// occupies は予約が夜 d の在庫を使うかを返す。
+// 退室済みの予約は、退室した営業日以降の夜を在庫に戻す。
+func (h *Hotel) occupies(r *Reservation, d Date) bool {
+	if !r.Stay.contains(d) {
+		return false
+	}
+	if r.Status != CheckedOut {
+		return true
+	}
+	var exited time.Time
+	for _, a := range h.assignments {
+		if a.ReservationID == r.ID && a.ExitedAt.After(exited) {
+			exited = a.ExitedAt
+		}
+	}
+	return d.Before(BusinessDate(exited))
+}
+
+func (h *Hotel) roomHeldOn(number string, d Date) bool {
+	for _, a := range h.assignments {
+		if a.RoomNumber == number && a.held().contains(d) {
+			return true
+		}
+	}
+	return false
 }
 
 // ReserveRequest は予約の依頼。
@@ -57,7 +102,8 @@ type ReserveRequest struct {
 
 // Reserve は予約を「確定」で作り、その時点の料金を1泊ごとに写す。
 // 同じ依頼番号の予約がすでにあれば、新しく作らずにそれを返す。
-func (h *Hotel) Reserve(req ReserveRequest) (Reservation, error) {
+// 空きは now の営業日を今日として数える。
+func (h *Hotel) Reserve(req ReserveRequest, now time.Time) (Reservation, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if req.RequestID == "" || req.Guests < 1 {
@@ -77,8 +123,9 @@ func (h *Hotel) Reserve(req ReserveRequest) (Reservation, error) {
 		return Reservation{}, ErrInvalidStay
 	}
 	nights := req.Stay.Nights()
+	today := BusinessDate(now)
 	for _, d := range nights {
-		if h.vacancy(rt.ID, d) < 1 {
+		if h.vacancy(rt.ID, d, today) < 1 {
 			return Reservation{}, ErrNoVacancy
 		}
 	}
@@ -137,13 +184,10 @@ func (h *Hotel) AssignRoom(id ReservationID, number string, period Stay) (Assign
 		return Assignment{}, ErrRoomTypeMismatch
 	}
 	for _, a := range h.assignments {
-		if !a.Period.overlaps(period) {
-			continue
-		}
-		if a.ReservationID == id {
+		if a.ReservationID == id && a.Period.overlaps(period) {
 			return Assignment{}, ErrAlreadyAssigned
 		}
-		if a.RoomNumber == number {
+		if a.RoomNumber == number && a.held().overlaps(period) {
 			return Assignment{}, ErrRoomTaken
 		}
 	}

@@ -106,6 +106,21 @@ func (a *Assignment) inUse() bool {
 	return !a.EnteredAt.IsZero() && a.ExitedAt.IsZero()
 }
 
+// held は部屋を押さえている期間を返す。退室したら、退室した営業日以降の夜を手放す。
+func (a *Assignment) held() Stay {
+	if a.ExitedAt.IsZero() {
+		return a.Period
+	}
+	end := BusinessDate(a.ExitedAt)
+	if end.Before(a.Period.From) {
+		end = a.Period.From
+	}
+	if a.Period.To.Before(end) {
+		end = a.Period.To
+	}
+	return Stay{From: a.Period.From, To: end}
+}
+
 // Charge は明細行。
 type Charge struct {
 	ID            ChargeID

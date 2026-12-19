@@ -9,6 +9,15 @@ type Date struct {
 	day   int
 }
 
+// dayStartHour は営業日が切り替わる時刻（仮に5時）。
+const dayStartHour = 5
+
+// BusinessDate は時刻 t が属する営業日を、t の地域の時刻で返す。
+// 20日の深夜2時は20日の営業日になる。
+func BusinessDate(t time.Time) Date {
+	return fromTime(t.Add(-dayStartHour * time.Hour))
+}
+
 // NewDate は営業日を作る。範囲外の日は繰り上げて正規化する。
 func NewDate(year int, month time.Month, day int) Date {
 	return fromTime(time.Date(year, month, day, 0, 0, 0, 0, time.UTC))
