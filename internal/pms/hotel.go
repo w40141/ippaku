@@ -179,7 +179,7 @@ func (h *Hotel) AddRoomType(name string, rate, capacity int) (RoomTypeID, error)
 	return id, nil
 }
 
-// AddRoom は部屋を足す。足した部屋は清掃済みとする。
+// AddRoom は部屋を足す。足した部屋は要清掃から始まる。
 func (h *Hotel) AddRoom(number string, typeID RoomTypeID) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -192,7 +192,7 @@ func (h *Hotel) AddRoom(number string, typeID RoomTypeID) error {
 	if _, ok := h.roomTypes[typeID]; !ok {
 		return ErrNotFound
 	}
-	h.rooms[number] = &Room{Number: number, RoomTypeID: typeID, Cleaning: Clean}
+	h.rooms[number] = &Room{Number: number, RoomTypeID: typeID, Cleaning: Dirty}
 	return nil
 }
 

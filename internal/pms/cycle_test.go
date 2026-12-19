@@ -22,7 +22,21 @@ func stay(from, to int) pms.Stay {
 	return pms.Stay{From: date(from), To: date(to)}
 }
 
-// setup は、シングル1室だけのホテルと宿泊者2人を用意する。
+// addCleanRoom は部屋を足し、清掃を済ませる。
+func addCleanRoom(t *testing.T, h *pms.Hotel, number string, typeID pms.RoomTypeID) {
+	t.Helper()
+	if err := h.AddRoom(number, typeID); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.StartCleaning(number); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.FinishCleaning(number); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// setup は、清掃済みのシングル1室だけのホテルと宿泊者2人を用意する。
 func setup(t *testing.T) (*pms.Hotel, pms.RoomTypeID, pms.GuestID, pms.GuestID) {
 	t.Helper()
 	h := pms.NewHotel()
@@ -30,9 +44,7 @@ func setup(t *testing.T) (*pms.Hotel, pms.RoomTypeID, pms.GuestID, pms.GuestID) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.AddRoom("101", single); err != nil {
-		t.Fatal(err)
-	}
+	addCleanRoom(t, h, "101", single)
 	alice, err := h.AddGuest("Alice", "alice@example.com")
 	if err != nil {
 		t.Fatal(err)
@@ -210,9 +222,7 @@ func TestReserve(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := h.AddRoom("201", twin); err != nil {
-			t.Fatal(err)
-		}
+		addCleanRoom(t, h, "201", twin)
 		if _, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}); err != nil {
 			t.Fatal(err)
 		}
@@ -238,9 +248,7 @@ func TestReserve(t *testing.T) {
 func TestAssignRoom(t *testing.T) {
 	t.Run("同じ部屋の他の予約と期間が重なれば断る", func(t *testing.T) {
 		h, single, alice, bob := setup(t)
-		if err := h.AddRoom("102", single); err != nil {
-			t.Fatal(err)
-		}
+		addCleanRoom(t, h, "102", single)
 		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)})
 		if err != nil {
 			t.Fatal(err)
@@ -332,11 +340,24 @@ func TestRecordPayment(t *testing.T) {
 }
 
 func TestCleaning(t *testing.T) {
-	h, _, _, _ := setup(t)
-	if err := h.StartCleaning("101"); !errors.Is(err, pms.ErrInvalidState) {
-		t.Fatalf("清掃済みの部屋の清掃開始: err = %v, want %v", err, pms.ErrInvalidState)
+	h := pms.NewHotel()
+	single, err := h.AddRoomType("シングル", 8000, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.AddRoom("101", single); err != nil {
+		t.Fatal(err)
+	}
+	if room, _ := h.Room("101"); room.Cleaning != pms.Dirty {
+		t.Fatalf("追加した部屋の清掃状態 = %v, want %v", room.Cleaning, pms.Dirty)
 	}
 	if err := h.FinishCleaning("101"); !errors.Is(err, pms.ErrInvalidState) {
 		t.Fatalf("清掃中でない部屋の清掃完了: err = %v, want %v", err, pms.ErrInvalidState)
+	}
+	if err := h.StartCleaning("101"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.StartCleaning("101"); !errors.Is(err, pms.ErrInvalidState) {
+		t.Fatalf("清掃中の部屋の清掃開始: err = %v, want %v", err, pms.ErrInvalidState)
 	}
 }

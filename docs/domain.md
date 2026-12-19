@@ -100,9 +100,27 @@ stateDiagram-v2
     clean --> dirty: チェックアウト、部屋移動
     dirty --> cleaning: 清掃の開始
     cleaning --> clean: 清掃の完了
+    [*] --> dirty: 部屋の追加
 ```
 
+追加した部屋は「要清掃」から始まります。清掃を終えるまでチェックインできません。
+
 部屋が使用中かどうかは部屋に持たせず、入室済みで退室していない割り当てがあるかどうかで判断します。
+
+### 清掃タスク
+
+```mermaid
+stateDiagram-v2
+    state "未着手" as open
+    state "作業中" as in_progress
+    state "完了" as done
+    [*] --> open: チェックアウト、部屋移動
+    open --> in_progress: 清掃の開始
+    in_progress --> done: 清掃の完了
+    done --> [*]
+```
+
+清掃タスクは、部屋の清掃状態と一緒に進みます。担当と期限を決める操作はまだありません。
 
 ## 操作
 
