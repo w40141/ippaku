@@ -330,6 +330,18 @@ func TestReserve(t *testing.T) {
 		}
 	})
 
+	t.Run("初日が今日より前なら断る", func(t *testing.T) {
+		h, single, alice, _ := setup(t)
+		_, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(18, 20)}, booked)
+		if !errors.Is(err, pms.ErrPastStay) {
+			t.Fatalf("err = %v, want %v", err, pms.ErrPastStay)
+		}
+		// 20日の深夜2時は19日の営業日なので、19日からの予約は受けられる
+		if _, err := h.Reserve(pms.ReserveRequest{RequestID: "req-2", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(19, 20)}, at(20, 2)); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("終了日が開始日より後でなければ断る", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
 		_, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 20)}, booked)
@@ -375,6 +387,26 @@ func TestAssignRoom(t *testing.T) {
 }
 
 func TestCheckIn(t *testing.T) {
+	t.Run("初日の営業日より前なら断る", func(t *testing.T) {
+		h, single, alice, _ := setup(t)
+		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}, booked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.AssignRoom(a.ID, "101", stay(20, 22)); err != nil {
+			t.Fatal(err)
+		}
+		// 20日の朝4時はまだ19日の営業日
+		for _, now := range []time.Time{at(14, 15), at(20, 4)} {
+			if _, err := h.CheckIn(a.ID, now); !errors.Is(err, pms.ErrTooEarly) {
+				t.Fatalf("%v のチェックイン: err = %v, want %v", now, err, pms.ErrTooEarly)
+			}
+		}
+		if _, err := h.CheckIn(a.ID, at(20, 5)); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("初日の部屋が割り当てられていなければ断る", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
 		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}, booked)
