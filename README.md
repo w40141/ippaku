@@ -27,5 +27,6 @@ ippaku（一泊）は、AIエージェントが操作できる最小限のホテ
 
 - [docs/scope.md](docs/scope.md)：登場人物、シナリオ、作らないもの
 - [docs/domain.md](docs/domain.md)：データ、状態、操作
+- [AGENTS.md](AGENTS.md)：AIエージェント向けのルール
 
-技術構成は未定です。
+Goで作ります。UIはまだ考えません。
