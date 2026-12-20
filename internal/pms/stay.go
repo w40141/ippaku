@@ -5,6 +5,7 @@ import "time"
 const roomChargeItem = "宿泊料金"
 
 // CheckIn は初日の部屋に入室し、予約を「滞在中」にする。
+// now の営業日が初日より前なら断る。
 // 宿泊料金の明細行を、予約に写した1泊ごとの料金から作る。
 func (h *Hotel) CheckIn(id ReservationID, now time.Time) (Reservation, error) {
 	h.mu.Lock()
@@ -15,6 +16,9 @@ func (h *Hotel) CheckIn(id ReservationID, now time.Time) (Reservation, error) {
 	}
 	if r.Status != Confirmed {
 		return Reservation{}, ErrInvalidState
+	}
+	if BusinessDate(now).Before(r.Stay.From) {
+		return Reservation{}, ErrTooEarly
 	}
 	first := h.assignmentOn(id, r.Stay.From)
 	if first == nil {

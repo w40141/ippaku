@@ -102,7 +102,7 @@ type ReserveRequest struct {
 
 // Reserve は予約を「確定」で作り、その時点の料金を1泊ごとに写す。
 // 同じ依頼番号の予約がすでにあれば、新しく作らずにそれを返す。
-// 空きは now の営業日を今日として数える。
+// now の営業日を今日とし、今日より前に始まる日程は断る。空きも今日を基準に数える。
 func (h *Hotel) Reserve(req ReserveRequest, now time.Time) (Reservation, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -122,8 +122,11 @@ func (h *Hotel) Reserve(req ReserveRequest, now time.Time) (Reservation, error) 
 	if !req.Stay.valid() {
 		return Reservation{}, ErrInvalidStay
 	}
-	nights := req.Stay.Nights()
 	today := BusinessDate(now)
+	if req.Stay.From.Before(today) {
+		return Reservation{}, ErrPastStay
+	}
+	nights := req.Stay.Nights()
 	for _, d := range nights {
 		if h.vacancy(rt.ID, d, today) < 1 {
 			return Reservation{}, ErrNoVacancy
