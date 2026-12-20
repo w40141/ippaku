@@ -40,7 +40,8 @@ go vet ./...
 go test ./...
 ```
 
-同じものと、`staticcheck`、`go mod tidy` の差分、業務ルールでの `time.Now()` の検出を、CI（`.github/workflows/ci.yml`）がPRごとに回す。
+同じものと、`staticcheck`、`go mod tidy` の差分、`govulncheck` による既知の脆弱性の検出、業務ルールでの `time.Now()` の検出を、CI（`.github/workflows/ci.yml`）がPRごとに回す。
+依存パッケージと GitHub Actions の更新は、Dependabot（`.github/dependabot.yml`）が毎週PRで届ける。
 
 人がレビューするのは、`docs/`、`internal/pms/invariants_test.go`、`.github/` の差分。CIを通すために、この3つの検査を消したり緩めたりしないこと。変えるときはPRの説明文に理由を書く。
 
