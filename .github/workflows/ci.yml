@@ -43,3 +43,15 @@ jobs:
 
       - name: go test
         run: go test -race -count=1 ./...
+
+  # 依存パッケージと標準ライブラリの既知の脆弱性を検出する
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # v1.2.0 以降は Go 1.25 以上が必要。go.mod が go 1.24 のあいだは v1.1.4 に固定する
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
