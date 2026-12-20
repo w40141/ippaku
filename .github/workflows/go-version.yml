@@ -1,0 +1,33 @@
+name: Go の最新版チェック
+
+# go.mod の go 行が最新の Go のマイナーバージョンより古ければ、Issue を立てる。
+# Dependabot は go 行を更新しないため、ここで追う。
+on:
+  schedule:
+    - cron: "0 0 * * 1" # 毎週月曜 9:00（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: go.mod と最新の Go を比べる
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n1 | sed 's/^go//' | cut -d. -f1,2)
+          current=$(sed -n 's/^go //p' go.mod)
+          echo "go.mod: $current / 最新: $latest"
+          if [ "$current" = "$latest" ]; then exit 0; fi
+
+          title="Go を $latest に上げる"
+          open=$(gh issue list --state open --json title --jq ".[] | select(.title == \"$title\") | .title")
+          if [ -n "$open" ]; then echo "Issue は立っている"; exit 0; fi
+
+          gh issue create --title "$title" --body "go.mod の go 行が $current で、最新の Go は $latest です。\`go mod edit -go=$latest && go mod tidy\` で上げ、CI のツール（staticcheck など）が対応しているか確かめてください。"
