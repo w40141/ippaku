@@ -40,6 +40,10 @@ go vet ./...
 go test ./...
 ```
 
+同じものと、`staticcheck`、`go mod tidy` の差分、業務ルールでの `time.Now()` の検出を、CI（`.github/workflows/ci.yml`）がPRごとに回す。
+
+人がレビューするのは、`docs/`、`internal/pms/invariants_test.go`、`.github/` の差分。CIを通すために、この3つの検査を消したり緩めたりしないこと。変えるときはPRの説明文に理由を書く。
+
 ## 報告
 
 節目と完了は、PRの説明文に書く。
