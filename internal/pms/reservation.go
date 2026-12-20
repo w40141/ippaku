@@ -55,7 +55,8 @@ func (h *Hotel) vacancy(typeID RoomTypeID, d, today Date) int {
 	}
 	ready := 0
 	for _, r := range h.rooms {
-		if r.RoomTypeID == typeID && r.Cleaning == Clean && !h.roomInUse(r.Number) && !h.roomHeldOn(r.Number, d) {
+		if r.RoomTypeID == typeID && r.Cleaning == Clean && !h.roomInUse(r.Number) &&
+			!h.roomHeldOn(r.Number, d) {
 			ready++
 		}
 	}
