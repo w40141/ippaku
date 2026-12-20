@@ -41,7 +41,7 @@ type world struct {
 	roomType    map[string]pms.RoomTypeID
 	guests      []pms.GuestID
 	ids         []pms.ReservationID
-	assignments []pms.Assignment
+	assignments []*pms.Assignment
 	exited      map[pms.ReservationID]pms.Date // 退室した営業日
 	inUse       map[string]pms.ReservationID   // 入室中の部屋
 	requests    int
@@ -51,7 +51,7 @@ func newWorld(t *testing.T, seed uint64) *world {
 	w := &world{
 		t:        t,
 		h:        pms.NewHotel(),
-		rnd:      rand.New(rand.NewPCG(seed, seed)),
+		rnd:      rand.New(rand.NewPCG(seed, seed)), //nolint:gosec // 失敗をシードで再現するため
 		now:      at(19, 10),
 		rates:    map[pms.RoomTypeID]int{},
 		roomType: map[string]pms.RoomTypeID{},
@@ -183,7 +183,7 @@ func (w *world) assign() {
 	if r.Status != pms.Confirmed && r.Status != pms.Staying {
 		w.t.Errorf("状態 %v の予約に部屋を割り当てられた", r.Status)
 	}
-	w.assignments = append(w.assignments, a)
+	w.assignments = append(w.assignments, &a)
 }
 
 // firstRoom は、予約の初日に割り当てた部屋を返す。
@@ -276,7 +276,7 @@ func (w *world) clean() {
 }
 
 // occupies は、予約が夜 d の在庫を使っているかを返す。
-func (w *world) occupies(r pms.Reservation, d pms.Date) bool {
+func (w *world) occupies(r *pms.Reservation, d pms.Date) bool {
 	if d.Before(r.Stay.From) || !d.Before(r.Stay.To) {
 		return false
 	}
@@ -290,7 +290,7 @@ func (w *world) occupies(r pms.Reservation, d pms.Date) bool {
 }
 
 // held は、割り当てが部屋を押さえている期間を返す。退室した営業日以降は手放す。
-func (w *world) held(a pms.Assignment) pms.Stay {
+func (w *world) held(a *pms.Assignment) pms.Stay {
 	exit, ok := w.exited[a.ReservationID]
 	if !ok || a.Period.To.Before(exit) {
 		return a.Period
@@ -304,9 +304,10 @@ func (w *world) held(a pms.Assignment) pms.Stay {
 // check は、どの操作の後でも成り立つべき約束を確かめる。
 func (w *world) check() {
 	window := pms.Stay{From: w.today().AddDays(-3), To: w.today().AddDays(10)}
-	reservations := make([]pms.Reservation, len(w.ids))
+	reservations := make([]*pms.Reservation, len(w.ids))
 	for i, id := range w.ids {
-		reservations[i], _ = w.h.Reservation(id)
+		r, _ := w.h.Reservation(id)
+		reservations[i] = &r
 	}
 
 	// 売りすぎない
@@ -373,7 +374,8 @@ func (w *world) check() {
 
 	// 清掃済みの部屋に、終わっていない清掃タスクはない
 	for _, task := range w.h.CleaningTasks() {
-		if room, _ := w.h.Room(task.RoomNumber); room.Cleaning == pms.Clean && task.Status != pms.TaskDone {
+		room, _ := w.h.Room(task.RoomNumber)
+		if room.Cleaning == pms.Clean && task.Status != pms.TaskDone {
 			w.t.Errorf("清掃済みの部屋 %s の清掃タスクが %v のまま", task.RoomNumber, task.Status)
 		}
 	}

@@ -11,7 +11,11 @@ func (h *Hotel) FinishCleaning(number string) error {
 }
 
 // moveCleaning は部屋の清掃状態を from から to に進め、その部屋の清掃タスクも合わせて進める。
-func (h *Hotel) moveCleaning(number string, from, to CleaningStatus, taskFrom, taskTo CleaningTaskStatus) error {
+func (h *Hotel) moveCleaning(
+	number string,
+	from, to CleaningStatus,
+	taskFrom, taskTo CleaningTaskStatus,
+) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	room, ok := h.rooms[number]

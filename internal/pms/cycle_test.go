@@ -40,19 +40,19 @@ func addCleanRoom(t *testing.T, h *pms.Hotel, number string, typeID pms.RoomType
 }
 
 // setup は、清掃済みのシングル1室だけのホテルと宿泊者2人を用意する。
-func setup(t *testing.T) (*pms.Hotel, pms.RoomTypeID, pms.GuestID, pms.GuestID) {
+func setup(t *testing.T) (h *pms.Hotel, single pms.RoomTypeID, alice, bob pms.GuestID) {
 	t.Helper()
-	h := pms.NewHotel()
+	h = pms.NewHotel()
 	single, err := h.AddRoomType("シングル", 8000, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	addCleanRoom(t, h, "101", single)
-	alice, err := h.AddGuest("Alice", "alice@example.com")
+	alice, err = h.AddGuest("Alice", "alice@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	bob, err := h.AddGuest("Bob", "bob@example.com")
+	bob, err = h.AddGuest("Bob", "bob@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,8 @@ func TestOneNightCycle(t *testing.T) {
 	if len(res.Rates) != 2 || res.Rates[0].Amount != 8000 || res.Rates[1].Amount != 8000 {
 		t.Fatalf("1泊ごとの料金 = %v", res.Rates)
 	}
-	if got := vacancy(t, h, stay(20, 23), booked); got[date(20)] != 0 || got[date(21)] != 0 || got[date(22)] != 1 {
+	got := vacancy(t, h, stay(20, 23), booked)
+	if got[date(20)] != 0 || got[date(21)] != 0 || got[date(22)] != 1 {
 		t.Fatalf("予約後の空室 = %v, want 20日と21日が0、22日が1", got)
 	}
 
@@ -149,7 +150,13 @@ func TestOneNightCycle(t *testing.T) {
 	}
 
 	// 清掃が終わるまで、22日の夜は当日売りできない
-	walkIn := pms.ReserveRequest{RequestID: "req-2", GuestID: bob, Guests: 1, RoomTypeID: single, Stay: stay(22, 23)}
+	walkIn := pms.ReserveRequest{
+		RequestID:  "req-2",
+		GuestID:    bob,
+		Guests:     1,
+		RoomTypeID: single,
+		Stay:       stay(22, 23),
+	}
 	if got := vacancy(t, h, stay(22, 23), at(22, 11)); got[date(22)] != 0 {
 		t.Fatalf("清掃前の当日の空室 = %v, want 0", got[date(22)])
 	}
@@ -195,9 +202,24 @@ func TestOneNightCycle(t *testing.T) {
 }
 
 // checkedIn は、101号室に12/20から泊まるAliceの予約を作り、チェックインまで進める。
-func checkedIn(t *testing.T, h *pms.Hotel, single pms.RoomTypeID, alice pms.GuestID, s pms.Stay) pms.ReservationID {
+func checkedIn(
+	t *testing.T,
+	h *pms.Hotel,
+	single pms.RoomTypeID,
+	alice pms.GuestID,
+	s pms.Stay,
+) pms.ReservationID {
 	t.Helper()
-	res, err := h.Reserve(pms.ReserveRequest{RequestID: "req-alice", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: s}, booked)
+	res, err := h.Reserve(
+		pms.ReserveRequest{
+			RequestID:  "req-alice",
+			GuestID:    alice,
+			Guests:     1,
+			RoomTypeID: single,
+			Stay:       s,
+		},
+		booked,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +273,16 @@ func TestSameDayVacancy(t *testing.T) {
 		if err := h.AddRoom("102", single); err != nil { // 要清掃のまま
 			t.Fatal(err)
 		}
-		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(22, 23)}, booked)
+		a, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(22, 23),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -261,7 +292,16 @@ func TestSameDayVacancy(t *testing.T) {
 		if got := vacancy(t, h, stay(22, 23), at(22, 11)); got[date(22)] != 1 {
 			t.Fatalf("当日の空室 = %v, want 1", got[date(22)])
 		}
-		if _, err := h.Reserve(pms.ReserveRequest{RequestID: "req-2", GuestID: bob, Guests: 1, RoomTypeID: single, Stay: stay(22, 23)}, at(22, 11)); err != nil {
+		if _, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-2",
+				GuestID:    bob,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(22, 23),
+			},
+			at(22, 11),
+		); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -276,7 +316,8 @@ func TestSameDayVacancy(t *testing.T) {
 			t.Fatalf("23日の深夜2時に見た22日の夜の空室 = %v, want 1", got[date(22)])
 		}
 		// 22日の深夜2時はまだ21日の営業日なので、22日の夜は清掃状態を問わず売れる
-		if got := vacancy(t, h, stay(22, 23), time.Date(2026, time.December, 22, 2, 0, 0, 0, jst)); got[date(22)] != 2 {
+		night := time.Date(2026, time.December, 22, 2, 0, 0, 0, jst)
+		if got := vacancy(t, h, stay(22, 23), night); got[date(22)] != 2 {
 			t.Fatalf("22日の深夜2時に見た22日の夜の空室 = %v, want 2", got[date(22)])
 		}
 	})
@@ -285,7 +326,13 @@ func TestSameDayVacancy(t *testing.T) {
 func TestReserve(t *testing.T) {
 	t.Run("同じ依頼番号なら最初の結果を返す", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
-		req := pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}
+		req := pms.ReserveRequest{
+			RequestID:  "req-1",
+			GuestID:    alice,
+			Guests:     1,
+			RoomTypeID: single,
+			Stay:       stay(20, 22),
+		}
 		first, err := h.Reserve(req, booked)
 		if err != nil {
 			t.Fatal(err)
@@ -301,10 +348,28 @@ func TestReserve(t *testing.T) {
 
 	t.Run("空きがなければ断る", func(t *testing.T) {
 		h, single, alice, bob := setup(t)
-		if _, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}, booked); err != nil {
+		if _, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 22),
+			},
+			booked,
+		); err != nil {
 			t.Fatal(err)
 		}
-		_, err := h.Reserve(pms.ReserveRequest{RequestID: "req-2", GuestID: bob, Guests: 1, RoomTypeID: single, Stay: stay(21, 23)}, booked)
+		_, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-2",
+				GuestID:    bob,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(21, 23),
+			},
+			booked,
+		)
 		if !errors.Is(err, pms.ErrNoVacancy) {
 			t.Fatalf("err = %v, want %v", err, pms.ErrNoVacancy)
 		}
@@ -317,10 +382,25 @@ func TestReserve(t *testing.T) {
 			t.Fatal(err)
 		}
 		addCleanRoom(t, h, "201", twin)
-		if _, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}, booked); err != nil {
+		if _, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 22),
+			},
+			booked,
+		); err != nil {
 			t.Fatal(err)
 		}
-		req := pms.ReserveRequest{RequestID: "req-2", GuestID: alice, Guests: 2, RoomTypeID: twin, Stay: stay(21, 22)}
+		req := pms.ReserveRequest{
+			RequestID:  "req-2",
+			GuestID:    alice,
+			Guests:     2,
+			RoomTypeID: twin,
+			Stay:       stay(21, 22),
+		}
 		if _, err := h.Reserve(req, booked); !errors.Is(err, pms.ErrOverlapNotConfirmed) {
 			t.Fatalf("err = %v, want %v", err, pms.ErrOverlapNotConfirmed)
 		}
@@ -332,19 +412,46 @@ func TestReserve(t *testing.T) {
 
 	t.Run("初日が今日より前なら断る", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
-		_, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(18, 20)}, booked)
+		_, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(18, 20),
+			},
+			booked,
+		)
 		if !errors.Is(err, pms.ErrPastStay) {
 			t.Fatalf("err = %v, want %v", err, pms.ErrPastStay)
 		}
 		// 20日の深夜2時は19日の営業日なので、19日からの予約は受けられる
-		if _, err := h.Reserve(pms.ReserveRequest{RequestID: "req-2", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(19, 20)}, at(20, 2)); err != nil {
+		if _, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-2",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(19, 20),
+			},
+			at(20, 2),
+		); err != nil {
 			t.Fatal(err)
 		}
 	})
 
 	t.Run("終了日が開始日より後でなければ断る", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
-		_, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 20)}, booked)
+		_, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 20),
+			},
+			booked,
+		)
 		if !errors.Is(err, pms.ErrInvalidStay) {
 			t.Fatalf("err = %v, want %v", err, pms.ErrInvalidStay)
 		}
@@ -355,11 +462,29 @@ func TestAssignRoom(t *testing.T) {
 	t.Run("同じ部屋の他の予約と期間が重なれば断る", func(t *testing.T) {
 		h, single, alice, bob := setup(t)
 		addCleanRoom(t, h, "102", single)
-		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}, booked)
+		a, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 22),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, err := h.Reserve(pms.ReserveRequest{RequestID: "req-2", GuestID: bob, Guests: 1, RoomTypeID: single, Stay: stay(21, 23)}, booked)
+		b, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-2",
+				GuestID:    bob,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(21, 23),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -376,7 +501,16 @@ func TestAssignRoom(t *testing.T) {
 
 	t.Run("予約の日程の外は割り当てられない", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
-		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}, booked)
+		a, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 22),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -389,7 +523,16 @@ func TestAssignRoom(t *testing.T) {
 func TestCheckIn(t *testing.T) {
 	t.Run("初日の営業日より前なら断る", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
-		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}, booked)
+		a, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 22),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -409,7 +552,16 @@ func TestCheckIn(t *testing.T) {
 
 	t.Run("初日の部屋が割り当てられていなければ断る", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
-		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22)}, booked)
+		a, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 22),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -423,7 +575,16 @@ func TestCheckIn(t *testing.T) {
 		if err := h.AddRoom("102", single); err != nil { // 要清掃のまま
 			t.Fatal(err)
 		}
-		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 21)}, booked)
+		a, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 21),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -438,11 +599,29 @@ func TestCheckIn(t *testing.T) {
 	t.Run("初日の部屋が使用中なら断る", func(t *testing.T) {
 		h, single, alice, bob := setup(t)
 		// 前の宿泊者が退室しないまま、次の宿泊者が来た場合
-		a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 21)}, booked)
+		a, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 21),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, err := h.Reserve(pms.ReserveRequest{RequestID: "req-2", GuestID: bob, Guests: 1, RoomTypeID: single, Stay: stay(21, 22)}, booked)
+		b, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-2",
+				GuestID:    bob,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(21, 22),
+			},
+			booked,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -463,7 +642,16 @@ func TestCheckIn(t *testing.T) {
 
 func TestRecordPayment(t *testing.T) {
 	h, single, alice, _ := setup(t)
-	a, err := h.Reserve(pms.ReserveRequest{RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 21)}, booked)
+	a, err := h.Reserve(
+		pms.ReserveRequest{
+			RequestID:  "req-1",
+			GuestID:    alice,
+			Guests:     1,
+			RoomTypeID: single,
+			Stay:       stay(20, 21),
+		},
+		booked,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

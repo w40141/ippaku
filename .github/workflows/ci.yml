@@ -34,6 +34,12 @@ jobs:
       - name: staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
 
+      # 設定は .golangci.yaml（w40141/dotfiles の .golangci.yaml を元にしたもの）
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v10.0.0
+        with:
+          version: v2.16.0
+
       # AGENTS.md: 業務ルールの中で time.Now() を呼ばない
       - name: time.Now を業務ルールで呼ばない
         run: |
