@@ -43,6 +43,7 @@ go test ./...
 
 同じものと、`staticcheck`、`go mod tidy` の差分、`govulncheck` による既知の脆弱性の検出、業務ルールでの `time.Now()` の検出を、CI（`.github/workflows/ci.yml`）がPRごとに回す。
 依存パッケージと GitHub Actions の更新は、Dependabot（`.github/dependabot.yml`）が毎週PRで届ける。
+CI は常に最新の安定版の Go で回す。`go.mod` の go 行が最新のマイナーバージョンより古くなったら、`.github/workflows/go-version.yml` が毎週 Issue を立てる。
 
 人がレビューするのは、`docs/`、`internal/pms/invariants_test.go`、`.github/` の差分。CIを通すために、この3つの検査を消したり緩めたりしないこと。変えるときはPRの説明文に理由を書く。
 

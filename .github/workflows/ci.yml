@@ -9,13 +9,14 @@ permissions:
   contents: read
 
 jobs:
+  # Go は常に最新の安定版で検査する。go.mod の go 行は最低バージョン（go-version.yml が追う）
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
 
       - name: gofmt
         run: |
@@ -32,7 +33,7 @@ jobs:
         run: go vet ./...
 
       - name: staticcheck
-        run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
 
       # 設定は .golangci.yaml（w40141/dotfiles の .golangci.yaml を元にしたもの）
       - name: golangci-lint
@@ -57,7 +58,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
-      # v1.2.0 以降は Go 1.25 以上が必要。go.mod が go 1.24 のあいだは v1.1.4 に固定する
+          go-version: stable
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
