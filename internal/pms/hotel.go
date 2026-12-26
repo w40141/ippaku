@@ -73,6 +73,7 @@ const (
 	Confirmed  ReservationStatus = "confirmed"   // 確定
 	Staying    ReservationStatus = "staying"     // 滞在中
 	CheckedOut ReservationStatus = "checked_out" // 退室済み
+	Cancelled  ReservationStatus = "cancelled"   // 取消
 )
 
 // NightlyRate は予約時に写した1泊の料金。

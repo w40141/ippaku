@@ -64,9 +64,9 @@ func (h *Hotel) vacancy(typeID RoomTypeID, d, today Date) int {
 }
 
 // occupies は予約が夜 d の在庫を使うかを返す。
-// 退室済みの予約は、退室した営業日以降の夜を在庫に戻す。
+// 取消した予約は使わない。退室済みの予約は、退室した営業日以降の夜を在庫に戻す。
 func (h *Hotel) occupies(r *Reservation, d Date) bool {
-	if !r.Stay.contains(d) {
+	if r.Status == Cancelled || !r.Stay.contains(d) {
 		return false
 	}
 	if r.Status != CheckedOut {
@@ -153,6 +153,25 @@ func (h *Hotel) Reserve(req ReserveRequest, now time.Time) (Reservation, error) 
 	}
 	h.reservations[r.ID] = r
 	h.byRequest[r.RequestID] = r.ID
+	return r.clone(), nil
+}
+
+// Cancel は「確定」の予約を「取消」にする。
+// 全日程の夜を在庫に戻し、割り当てた部屋も手放す。
+func (h *Hotel) Cancel(id ReservationID) (Reservation, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, ok := h.reservations[id]
+	if !ok {
+		return Reservation{}, ErrNotFound
+	}
+	if r.Status != Confirmed {
+		return Reservation{}, ErrInvalidState
+	}
+	h.assignments = slices.DeleteFunc(h.assignments, func(a *Assignment) bool {
+		return a.ReservationID == id
+	})
+	r.Status = Cancelled
 	return r.clone(), nil
 }
 
