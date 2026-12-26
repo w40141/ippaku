@@ -13,6 +13,7 @@ var (
 	ErrInvalidStay         = errors.New("pms: invalid stay")
 	ErrPastStay            = errors.New("pms: stay starts before today")
 	ErrTooEarly            = errors.New("pms: check-in before the first night")
+	ErrTooLate             = errors.New("pms: cancellation after the first day")
 	ErrInvalidState        = errors.New("pms: invalid state")
 	ErrNoVacancy           = errors.New("pms: no vacancy")
 	ErrOverlapNotConfirmed = errors.New("pms: overlapping reservation not confirmed by guest")
@@ -73,6 +74,7 @@ const (
 	Confirmed  ReservationStatus = "confirmed"   // 確定
 	Staying    ReservationStatus = "staying"     // 滞在中
 	CheckedOut ReservationStatus = "checked_out" // 退室済み
+	Cancelled  ReservationStatus = "cancelled"   // 取消
 )
 
 // NightlyRate は予約時に写した1泊の料金。
