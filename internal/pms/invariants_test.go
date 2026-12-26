@@ -193,12 +193,16 @@ func (w *world) assign() {
 func (w *world) cancel() {
 	r := w.target(pms.Confirmed)
 	before := w.h.Availability(r.Stay, w.now)
-	got, err := w.h.Cancel(r.ID)
+	started := r.Stay.From.Before(w.today())
+	got, err := w.h.Cancel(r.ID, w.now)
 	if err != nil {
-		if r.Status == pms.Confirmed {
-			w.t.Errorf("確定の予約を取消できない: %v", err)
+		if r.Status == pms.Confirmed && !started {
+			w.t.Errorf("初日を過ぎていない確定の予約を取消できない: %v", err)
 		}
 		return
+	}
+	if started {
+		w.t.Errorf("初日 %v を過ぎた %v に取消できた", r.Stay.From, w.today())
 	}
 	if r.Status != pms.Confirmed {
 		w.t.Errorf("状態 %v の予約を取消できた", r.Status)

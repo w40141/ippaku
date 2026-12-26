@@ -476,7 +476,7 @@ func TestCancel(t *testing.T) {
 		if _, err := h.AssignRoom(first.ID, "101", stay(20, 22)); err != nil {
 			t.Fatal(err)
 		}
-		got, err := h.Cancel(first.ID)
+		got, err := h.Cancel(first.ID, booked)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -498,7 +498,7 @@ func TestCancel(t *testing.T) {
 
 	t.Run("取消した予約は、日程の重なりに数えない", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
-		if _, err := h.Cancel(reserve(t, h, "req-1", alice, single).ID); err != nil {
+		if _, err := h.Cancel(reserve(t, h, "req-1", alice, single).ID, booked); err != nil {
 			t.Fatal(err)
 		}
 		reserve(t, h, "req-2", alice, single)
@@ -507,7 +507,7 @@ func TestCancel(t *testing.T) {
 	t.Run("取消した予約の依頼番号では、新しい予約を作らない", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
 		first := reserve(t, h, "req-1", alice, single)
-		if _, err := h.Cancel(first.ID); err != nil {
+		if _, err := h.Cancel(first.ID, booked); err != nil {
 			t.Fatal(err)
 		}
 		again := reserve(t, h, "req-1", alice, single)
@@ -519,10 +519,10 @@ func TestCancel(t *testing.T) {
 	t.Run("取消した予約は、取消も割り当てもチェックインもできない", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
 		id := reserve(t, h, "req-1", alice, single).ID
-		if _, err := h.Cancel(id); err != nil {
+		if _, err := h.Cancel(id, booked); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := h.Cancel(id); !errors.Is(err, pms.ErrInvalidState) {
+		if _, err := h.Cancel(id, booked); !errors.Is(err, pms.ErrInvalidState) {
 			t.Errorf("取消: err = %v, want %v", err, pms.ErrInvalidState)
 		}
 		if _, err := h.AssignRoom(id, "101", stay(20, 22)); !errors.Is(err, pms.ErrInvalidState) {
@@ -530,6 +530,33 @@ func TestCancel(t *testing.T) {
 		}
 		if _, err := h.CheckIn(id, at(20, 15)); !errors.Is(err, pms.ErrInvalidState) {
 			t.Errorf("チェックイン: err = %v, want %v", err, pms.ErrInvalidState)
+		}
+	})
+
+	t.Run("初日の営業日のうちは取消でき、過ぎたら取消できない", func(t *testing.T) {
+		for _, tt := range []struct {
+			name string
+			now  time.Time
+			want error
+		}{
+			{"初日の昼", at(20, 12), nil},
+			{"翌日の4時は、まだ初日の営業日", at(21, 4), nil},
+			{"翌日の5時は、初日を過ぎている", at(21, 5), pms.ErrTooLate},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				h, single, alice, _ := setup(t)
+				id := reserve(t, h, "req-1", alice, single).ID
+				if _, err := h.Cancel(id, tt.now); !errors.Is(err, tt.want) {
+					t.Fatalf("err = %v, want %v", err, tt.want)
+				}
+				want := pms.Cancelled
+				if tt.want != nil {
+					want = pms.Confirmed
+				}
+				if r, _ := h.Reservation(id); r.Status != want {
+					t.Fatalf("状態 = %v, want %v", r.Status, want)
+				}
+			})
 		}
 	})
 
@@ -542,10 +569,10 @@ func TestCancel(t *testing.T) {
 		if _, err := h.CheckIn(id, at(20, 15)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := h.Cancel(id); !errors.Is(err, pms.ErrInvalidState) {
+		if _, err := h.Cancel(id, at(20, 16)); !errors.Is(err, pms.ErrInvalidState) {
 			t.Errorf("滞在中: err = %v, want %v", err, pms.ErrInvalidState)
 		}
-		if _, err := h.Cancel(9999); !errors.Is(err, pms.ErrNotFound) {
+		if _, err := h.Cancel(9999, booked); !errors.Is(err, pms.ErrNotFound) {
 			t.Errorf("ない予約: err = %v, want %v", err, pms.ErrNotFound)
 		}
 	})

@@ -13,6 +13,7 @@ var (
 	ErrInvalidStay         = errors.New("pms: invalid stay")
 	ErrPastStay            = errors.New("pms: stay starts before today")
 	ErrTooEarly            = errors.New("pms: check-in before the first night")
+	ErrTooLate             = errors.New("pms: cancellation after the first day")
 	ErrInvalidState        = errors.New("pms: invalid state")
 	ErrNoVacancy           = errors.New("pms: no vacancy")
 	ErrOverlapNotConfirmed = errors.New("pms: overlapping reservation not confirmed by guest")

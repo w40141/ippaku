@@ -157,8 +157,9 @@ func (h *Hotel) Reserve(req ReserveRequest, now time.Time) (Reservation, error) 
 }
 
 // Cancel は「確定」の予約を「取消」にする。
+// now の営業日が初日を過ぎていたら断る。
 // 全日程の夜を在庫に戻し、割り当てた部屋も手放す。
-func (h *Hotel) Cancel(id ReservationID) (Reservation, error) {
+func (h *Hotel) Cancel(id ReservationID, now time.Time) (Reservation, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	r, ok := h.reservations[id]
@@ -167,6 +168,9 @@ func (h *Hotel) Cancel(id ReservationID) (Reservation, error) {
 	}
 	if r.Status != Confirmed {
 		return Reservation{}, ErrInvalidState
+	}
+	if r.Stay.From.Before(BusinessDate(now)) {
+		return Reservation{}, ErrTooLate
 	}
 	h.assignments = slices.DeleteFunc(h.assignments, func(a *Assignment) bool {
 		return a.ReservationID == id
