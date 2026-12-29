@@ -108,7 +108,8 @@ type Assignment struct {
 	ExitedAt      time.Time
 }
 
-func (a *Assignment) inUse() bool {
+// InUse は、入室していて、まだ退室していないかを返す。
+func (a *Assignment) InUse() bool {
 	return !a.EnteredAt.IsZero() && a.ExitedAt.IsZero()
 }
 

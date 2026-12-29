@@ -46,6 +46,21 @@ func (d Date) String() string {
 	return d.time().Format(time.DateOnly)
 }
 
+// MarshalText は営業日を 2026-12-20 の形で書く。
+func (d Date) MarshalText() ([]byte, error) {
+	return []byte(d.String()), nil
+}
+
+// UnmarshalText は 2026-12-20 の形の営業日を読む。
+func (d *Date) UnmarshalText(text []byte) error {
+	t, err := time.Parse(time.DateOnly, string(text))
+	if err != nil {
+		return err
+	}
+	*d = fromTime(t)
+	return nil
+}
+
 // Stay は日程。終了日は含めない。12/20〜12/22 は2泊。
 type Stay struct {
 	From Date

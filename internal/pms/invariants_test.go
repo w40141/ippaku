@@ -14,12 +14,16 @@ import (
 // TestInvariants は、でたらめな順に操作を続けても、docs/domain.md の約束が破れないことを確かめる。
 // 操作が成功したときは、その操作の条件を満たしていたかを確かめる。
 // 操作のたびに、売りすぎや部屋の二重割り当てがないかを確かめる。
+// ときどきデータを書き出して読み直し、保存をはさんでも約束が破れないことも確かめる。
 func TestInvariants(t *testing.T) {
 	const seeds, steps = 50, 500
 	for seed := range uint64(seeds) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			w := newWorld(t, seed)
 			for step := range steps {
+				if step%50 == 0 {
+					w.h = reload(t, w.h)
+				}
 				w.step()
 				if t.Failed() {
 					t.Fatalf("seed %d の %d 手目で約束が破れた", seed, step)

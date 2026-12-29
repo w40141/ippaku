@@ -111,7 +111,7 @@ func (h *Hotel) assignmentOn(id ReservationID, d Date) *Assignment {
 
 func (h *Hotel) roomInUse(number string) bool {
 	for _, a := range h.assignments {
-		if a.RoomNumber == number && a.inUse() {
+		if a.RoomNumber == number && a.InUse() {
 			return true
 		}
 	}
@@ -203,7 +203,7 @@ func (h *Hotel) CheckOut(id ReservationID, now time.Time) (Reservation, error) {
 	}
 
 	for _, a := range h.assignments {
-		if a.ReservationID == id && a.inUse() {
+		if a.ReservationID == id && a.InUse() {
 			a.ExitedAt = now
 			h.rooms[a.RoomNumber].Cleaning = Dirty
 			h.tasks = append(h.tasks, &CleaningTask{
