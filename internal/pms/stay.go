@@ -1,6 +1,10 @@
 package pms
 
-import "time"
+import (
+	"maps"
+	"slices"
+	"time"
+)
 
 const roomChargeItem = "宿泊料金"
 
@@ -10,23 +14,9 @@ const roomChargeItem = "宿泊料金"
 func (h *Hotel) CheckIn(id ReservationID, now time.Time) (Reservation, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r, ok := h.reservations[id]
-	if !ok {
-		return Reservation{}, ErrNotFound
-	}
-	if r.Status != Confirmed {
-		return Reservation{}, ErrInvalidState
-	}
-	today := BusinessDate(now)
-	if today.Before(r.Stay.From) {
-		return Reservation{}, ErrTooEarly
-	}
-	if !today.Before(r.Stay.To) {
-		return Reservation{}, ErrStayEnded
-	}
-	first := h.assignmentOn(id, r.Stay.From)
-	if first == nil {
-		return Reservation{}, ErrNotAssigned
+	r, first, err := h.arriving(id, now)
+	if err != nil {
+		return Reservation{}, err
 	}
 	if h.rooms[first.RoomNumber].Cleaning != Clean {
 		return Reservation{}, ErrRoomNotClean
@@ -47,6 +37,67 @@ func (h *Hotel) CheckIn(id ReservationID, now time.Time) (Reservation, error) {
 		})
 	}
 	return r.clone(), nil
+}
+
+// arriving は、now にチェックインできる日程の「確定」の予約と、その初日の割り当てを返す。
+// 部屋に入れるかどうかは確かめない。
+func (h *Hotel) arriving(id ReservationID, now time.Time) (*Reservation, *Assignment, error) {
+	r, ok := h.reservations[id]
+	if !ok {
+		return nil, nil, ErrNotFound
+	}
+	if r.Status != Confirmed {
+		return nil, nil, ErrInvalidState
+	}
+	today := BusinessDate(now)
+	if today.Before(r.Stay.From) {
+		return nil, nil, ErrTooEarly
+	}
+	if !today.Before(r.Stay.To) {
+		return nil, nil, ErrStayEnded
+	}
+	first := h.assignmentOn(id, r.Stay.From)
+	if first == nil {
+		return nil, nil, ErrNotAssigned
+	}
+	return r, first, nil
+}
+
+// ReassignRoom は、初日の部屋にまだ入れない予約を、すぐ入れる同じ部屋タイプの部屋に割り当て直す。
+// 部屋は番号順で最初のものを選び、期間は変えない。
+// 今の部屋にもう入れるなら何も変えない。入れる部屋がなければ、今の割り当てのまま断る。
+func (h *Hotel) ReassignRoom(id ReservationID, now time.Time) (Assignment, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, first, err := h.arriving(id, now)
+	if err != nil {
+		return Assignment{}, err
+	}
+	if h.roomReady(first.RoomNumber) {
+		return *first, nil
+	}
+	for _, number := range slices.Sorted(maps.Keys(h.rooms)) {
+		if h.rooms[number].RoomTypeID == r.RoomTypeID && h.roomReady(number) &&
+			!h.roomHeldDuring(number, first.Period) {
+			first.RoomNumber = number
+			return *first, nil
+		}
+	}
+	return Assignment{}, ErrNoReadyRoom
+}
+
+// roomReady は、部屋が清掃済みで使用中でないかを返す。
+func (h *Hotel) roomReady(number string) bool {
+	return h.rooms[number].Cleaning == Clean && !h.roomInUse(number)
+}
+
+func (h *Hotel) roomHeldDuring(number string, period Stay) bool {
+	for _, a := range h.assignments {
+		if a.RoomNumber == number && a.held().overlaps(period) {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *Hotel) assignmentOn(id ReservationID, d Date) *Assignment {

@@ -520,6 +520,120 @@ func TestAssignRoom(t *testing.T) {
 	})
 }
 
+func TestReassignRoom(t *testing.T) {
+	// late は、Alice の12/20〜12/22に、清掃が終わっていない102を割り当てる。101 は清掃済みで空いている。
+	late := func(t *testing.T) (h *pms.Hotel, single pms.RoomTypeID, bob pms.GuestID, id pms.ReservationID) {
+		t.Helper()
+		h, single, alice, bob := setup(t)
+		if err := h.AddRoom("102", single); err != nil {
+			t.Fatal(err)
+		}
+		res, err := h.Reserve(pms.ReserveRequest{
+			RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: single, Stay: stay(20, 22),
+		}, booked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.AssignRoom(res.ID, "102", stay(20, 22)); err != nil {
+			t.Fatal(err)
+		}
+		return h, single, bob, res.ID
+	}
+
+	t.Run("清掃が遅れたら、空いている清掃済みの部屋に替えてチェックインできる", func(t *testing.T) {
+		h, _, _, id := late(t)
+		if _, err := h.CheckIn(id, at(20, 15)); !errors.Is(err, pms.ErrRoomNotClean) {
+			t.Fatalf("err = %v, want %v", err, pms.ErrRoomNotClean)
+		}
+		// 2回目は、もう入れる部屋なので替えない
+		for range 2 {
+			a, err := h.ReassignRoom(id, at(20, 15))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.RoomNumber != "101" || a.Period != stay(20, 22) {
+				t.Fatalf("割り当て = %+v, want 101 で 12/20〜12/22", a)
+			}
+		}
+		if _, err := h.CheckIn(id, at(20, 15)); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("期間の途中で他の予約が使う部屋には替えず、清掃が終われば元の部屋に入れる", func(t *testing.T) {
+		h, single, bob, id := late(t)
+		other, err := h.Reserve(pms.ReserveRequest{
+			RequestID: "req-2", GuestID: bob, Guests: 1, RoomTypeID: single, Stay: stay(21, 22),
+		}, booked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.AssignRoom(other.ID, "101", stay(21, 22)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.ReassignRoom(id, at(20, 15)); !errors.Is(err, pms.ErrNoReadyRoom) {
+			t.Fatalf("err = %v, want %v", err, pms.ErrNoReadyRoom)
+		}
+		if err := h.StartCleaning("102"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.FinishCleaning("102"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.CheckIn(id, at(20, 16)); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("違う部屋タイプの部屋しか空いていなければ断る", func(t *testing.T) {
+		h, _, alice, _ := setup(t)
+		twin, err := h.AddRoomType("ツイン", 12000, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.AddRoom("201", twin); err != nil {
+			t.Fatal(err)
+		}
+		res, err := h.Reserve(pms.ReserveRequest{
+			RequestID: "req-1", GuestID: alice, Guests: 1, RoomTypeID: twin, Stay: stay(20, 21),
+		}, booked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.ReassignRoom(res.ID, at(20, 15)); !errors.Is(err, pms.ErrNotAssigned) {
+			t.Fatalf("割り当て前: err = %v, want %v", err, pms.ErrNotAssigned)
+		}
+		if _, err := h.AssignRoom(res.ID, "201", stay(20, 21)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.ReassignRoom(res.ID, at(20, 15)); !errors.Is(err, pms.ErrNoReadyRoom) {
+			t.Fatalf("err = %v, want %v", err, pms.ErrNoReadyRoom)
+		}
+	})
+
+	t.Run("チェックインできる日程の確定の予約だけが対象", func(t *testing.T) {
+		h, _, _, id := late(t)
+		if _, err := h.ReassignRoom(9999, at(20, 15)); !errors.Is(err, pms.ErrNotFound) {
+			t.Errorf("ない予約: err = %v, want %v", err, pms.ErrNotFound)
+		}
+		if _, err := h.ReassignRoom(id, at(20, 4)); !errors.Is(err, pms.ErrTooEarly) {
+			t.Errorf("初日の5時より前: err = %v, want %v", err, pms.ErrTooEarly)
+		}
+		if _, err := h.ReassignRoom(id, at(22, 5)); !errors.Is(err, pms.ErrStayEnded) {
+			t.Errorf("終了日の5時: err = %v, want %v", err, pms.ErrStayEnded)
+		}
+		if _, err := h.ReassignRoom(id, at(20, 15)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.CheckIn(id, at(20, 15)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.ReassignRoom(id, at(20, 16)); !errors.Is(err, pms.ErrInvalidState) {
+			t.Errorf("滞在中: err = %v, want %v", err, pms.ErrInvalidState)
+		}
+	})
+}
+
 func TestCheckIn(t *testing.T) {
 	t.Run("初日の営業日より前なら断る", func(t *testing.T) {
 		h, single, alice, _ := setup(t)

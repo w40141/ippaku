@@ -166,7 +166,8 @@ func (h *Hotel) guestHasOverlap(g GuestID, s Stay) bool {
 }
 
 // AssignRoom は予約の期間に部屋を割り当てる。
-// 部屋タイプが予約と違う部屋、すでに割り当てた期間の割り当て直しは、まだ扱わない。
+// 部屋タイプが予約と違う部屋、すでに割り当てた期間は扱わない。
+// 初日の部屋に入れないときの割り当て直しは ReassignRoom で行う。
 func (h *Hotel) AssignRoom(id ReservationID, number string, period Stay) (Assignment, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
