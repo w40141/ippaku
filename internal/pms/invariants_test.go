@@ -107,8 +107,10 @@ func (w *world) step() {
 		w.reserve()
 	case n < 29 && len(w.ids) > 0:
 		w.cancel()
-	case n < 45 && len(w.ids) > 0:
+	case n < 41 && len(w.ids) > 0:
 		w.assign()
+	case n < 45 && len(w.ids) > 0:
+		w.reassign()
 	case n < 58 && len(w.ids) > 0:
 		w.checkIn()
 	case n < 68 && len(w.ids) > 0:
@@ -189,6 +191,65 @@ func (w *world) assign() {
 		w.t.Errorf("状態 %v の予約に部屋を割り当てられた", r.Status)
 	}
 	w.assignments = append(w.assignments, &a)
+}
+
+// ready は、部屋が清掃済みで、誰も入っていないかを返す。
+func (w *world) ready(number string) bool {
+	room, _ := w.h.Room(number)
+	_, inUse := w.inUse[number]
+	return room.Cleaning == pms.Clean && !inUse
+}
+
+// free は、a 以外の割り当てが、a の期間に部屋を押さえていないかを返す。
+func (w *world) free(number string, a *pms.Assignment) bool {
+	for _, b := range w.assignments {
+		held := w.held(b)
+		if b != a && b.RoomNumber == number &&
+			held.From.Before(a.Period.To) && a.Period.From.Before(held.To) {
+			return false
+		}
+	}
+	return true
+}
+
+// reassign は、割り当て直した部屋にすぐ入れることと、断られたら本当に部屋がないことを確かめる。
+func (w *world) reassign() {
+	r := w.target(pms.Confirmed)
+	var first *pms.Assignment
+	for _, a := range w.assignments {
+		if a.ReservationID == r.ID && a.Period.From == r.Stay.From {
+			first = a
+		}
+	}
+	got, err := w.h.ReassignRoom(r.ID, w.now)
+	if errors.Is(err, pms.ErrNoReadyRoom) {
+		for _, number := range w.rooms {
+			if w.roomType[number] == r.RoomTypeID && w.ready(number) && w.free(number, first) {
+				w.t.Errorf("部屋 %s に入れるのに、割り当て直しを断られた", number)
+			}
+		}
+	}
+	if err != nil {
+		return
+	}
+	switch {
+	case r.Status != pms.Confirmed:
+		w.t.Errorf("状態 %v の予約の部屋を割り当て直せた", r.Status)
+	case w.today().Before(r.Stay.From) || !w.today().Before(r.Stay.To):
+		w.t.Errorf("日程 %v の外の %v に割り当て直せた", r.Stay, w.today())
+	case first == nil:
+		w.t.Errorf("初日の部屋がないまま割り当て直せた")
+	case got.Period != first.Period:
+		w.t.Errorf("割り当て直しで期間が %v から %v に変わった", first.Period, got.Period)
+	case w.roomType[got.RoomNumber] != r.RoomTypeID:
+		w.t.Errorf("違う部屋タイプの部屋 %s に割り当て直した", got.RoomNumber)
+	case !w.ready(got.RoomNumber):
+		w.t.Errorf("まだ入れない部屋 %s に割り当て直した", got.RoomNumber)
+	case w.ready(first.RoomNumber) && got.RoomNumber != first.RoomNumber:
+		w.t.Errorf("もう入れる部屋 %s から %s に替えた", first.RoomNumber, got.RoomNumber)
+	default:
+		*first = got
+	}
 }
 
 // cancel は、取消した予約の夜が在庫に戻ることも確かめる。
