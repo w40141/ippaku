@@ -112,8 +112,10 @@ func (w *world) step() {
 		w.pay()
 	case n < 78 && len(w.ids) > 0:
 		w.checkOut()
-	case n < 90:
+	case n < 87:
 		w.clean()
+	case n < 90 && len(w.ids) > 0:
+		w.addCharge()
 	default:
 		w.now = w.now.Add(time.Duration(1+w.rnd.IntN(12)) * time.Hour)
 	}
@@ -225,6 +227,30 @@ func (w *world) checkIn() {
 	}
 	if want := w.rates[r.RoomTypeID] * len(r.Stay.Nights()); total != want {
 		w.t.Errorf("チェックイン後の明細の合計 = %d, want %d", total, want)
+	}
+}
+
+// addCharge は、滞在中の予約にだけ、未払いの明細行がちょうど1行増えることを確かめる。
+func (w *world) addCharge() {
+	r := w.target(pms.Staying)
+	before := w.h.Charges(r.ID)
+	amount := w.rnd.IntN(3000) - 500
+	c, err := w.h.AddCharge(r.ID, "差額", amount, w.now)
+	after := w.h.Charges(r.ID)
+	if ok := r.Status == pms.Staying && amount > 0; ok != (err == nil) {
+		w.t.Errorf("状態 %v の予約に %d 円の明細行を追加: err = %v", r.Status, amount, err)
+	}
+	if err != nil {
+		if len(after) != len(before) {
+			w.t.Errorf("断ったのに明細行が %d 行から %d 行になった", len(before), len(after))
+		}
+		return
+	}
+	if len(after) != len(before)+1 || after[len(after)-1] != c {
+		w.t.Errorf("追加後の明細 = %+v, want 末尾に %+v だけが増える", after, c)
+	}
+	if c.Paid || c.Amount != amount || c.Date != w.today() {
+		w.t.Errorf("追加した明細行 = %+v, want 今日 %v の未払いの %d 円", c, w.today(), amount)
 	}
 }
 

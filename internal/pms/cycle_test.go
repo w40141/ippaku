@@ -669,6 +669,72 @@ func TestCheckIn(t *testing.T) {
 	})
 }
 
+func TestAddCharge(t *testing.T) {
+	h, single, alice, _ := setup(t)
+	a, err := h.Reserve(
+		pms.ReserveRequest{
+			RequestID:  "req-1",
+			GuestID:    alice,
+			Guests:     1,
+			RoomTypeID: single,
+			Stay:       stay(20, 22),
+		},
+		booked,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.AssignRoom(a.ID, "101", stay(20, 22)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.AddCharge(a.ID, "差額", 2000, at(20, 14)); !errors.Is(err, pms.ErrInvalidState) {
+		t.Fatalf("チェックイン前: err = %v, want %v", err, pms.ErrInvalidState)
+	}
+	if _, err := h.CheckIn(a.ID, at(20, 15)); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range h.Charges(a.ID) {
+		if _, err := h.RecordPayment(c.ID, "現金", at(20, 16)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := h.AddCharge(9999, "差額", 2000, at(20, 17)); !errors.Is(err, pms.ErrNotFound) {
+		t.Errorf("ない予約: err = %v, want %v", err, pms.ErrNotFound)
+	}
+	if _, err := h.AddCharge(a.ID, "", 2000, at(20, 17)); !errors.Is(err, pms.ErrInvalidInput) {
+		t.Errorf("項目なし: err = %v, want %v", err, pms.ErrInvalidInput)
+	}
+	for _, amount := range []int{0, -2000} {
+		if _, err := h.AddCharge(a.ID, "差額", amount, at(20, 17)); !errors.Is(err, pms.ErrInvalidInput) {
+			t.Errorf("%d 円: err = %v, want %v", amount, err, pms.ErrInvalidInput)
+		}
+	}
+
+	// 21日の深夜2時はまだ20日の営業日
+	c, err := h.AddCharge(a.ID, "差額", 2000, at(21, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Item != "差額" || c.Amount != 2000 || c.Date != date(20) || c.Paid {
+		t.Fatalf("明細行 = %+v, want 20日の未払いの差額 2000 円", c)
+	}
+
+	// 追加した明細行も、払うまでチェックアウトできない
+	if _, err := h.CheckOut(a.ID, at(22, 10)); !errors.Is(err, pms.ErrUnpaid) {
+		t.Fatalf("未払いのままのチェックアウト: err = %v, want %v", err, pms.ErrUnpaid)
+	}
+	if _, err := h.RecordPayment(c.ID, "現金", at(22, 10)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.CheckOut(a.ID, at(22, 10)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.AddCharge(a.ID, "差額", 2000, at(22, 11)); !errors.Is(err, pms.ErrInvalidState) {
+		t.Fatalf("退室後: err = %v, want %v", err, pms.ErrInvalidState)
+	}
+}
+
 func TestRecordPayment(t *testing.T) {
 	h, single, alice, _ := setup(t)
 	a, err := h.Reserve(

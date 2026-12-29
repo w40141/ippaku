@@ -80,6 +80,37 @@ func (h *Hotel) Charges(id ReservationID) []Charge {
 	return cs
 }
 
+// AddCharge は「滞在中」の予約に、宿泊料金以外の未払いの明細行を足す。
+// 明細行の日付は now の営業日とする。金額は1円以上に限り、割引や返金には使えない。
+func (h *Hotel) AddCharge(
+	id ReservationID,
+	item string,
+	amount int,
+	now time.Time,
+) (Charge, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if item == "" || amount < 1 {
+		return Charge{}, ErrInvalidInput
+	}
+	r, ok := h.reservations[id]
+	if !ok {
+		return Charge{}, ErrNotFound
+	}
+	if r.Status != Staying {
+		return Charge{}, ErrInvalidState
+	}
+	c := &Charge{
+		ID:            ChargeID(h.next()),
+		ReservationID: id,
+		Date:          BusinessDate(now),
+		Item:          item,
+		Amount:        amount,
+	}
+	h.charges = append(h.charges, c)
+	return *c, nil
+}
+
 // RecordPayment は明細行が支払われた事実を残す。決済そのものは行わない。
 func (h *Hotel) RecordPayment(id ChargeID, method string, now time.Time) (Charge, error) {
 	h.mu.Lock()
