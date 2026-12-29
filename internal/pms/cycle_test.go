@@ -550,6 +550,35 @@ func TestCheckIn(t *testing.T) {
 		}
 	})
 
+	t.Run("日程が終わっていれば断る", func(t *testing.T) {
+		h, single, alice, _ := setup(t)
+		a, err := h.Reserve(
+			pms.ReserveRequest{
+				RequestID:  "req-1",
+				GuestID:    alice,
+				Guests:     1,
+				RoomTypeID: single,
+				Stay:       stay(20, 22),
+			},
+			booked,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.AssignRoom(a.ID, "101", stay(20, 22)); err != nil {
+			t.Fatal(err)
+		}
+		for _, now := range []time.Time{at(22, 5), at(25, 15)} {
+			if _, err := h.CheckIn(a.ID, now); !errors.Is(err, pms.ErrStayEnded) {
+				t.Fatalf("%v のチェックイン: err = %v, want %v", now, err, pms.ErrStayEnded)
+			}
+		}
+		// 22日の朝4時はまだ21日の営業日
+		if _, err := h.CheckIn(a.ID, at(22, 4)); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("初日の部屋が割り当てられていなければ断る", func(t *testing.T) {
 		h, single, alice, _ := setup(t)
 		a, err := h.Reserve(
