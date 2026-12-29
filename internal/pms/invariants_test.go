@@ -209,6 +209,8 @@ func (w *world) checkIn() {
 		w.t.Errorf("状態 %v の予約がチェックインできた", r.Status)
 	case w.today().Before(r.Stay.From):
 		w.t.Errorf("初日 %v より前の %v にチェックインできた", r.Stay.From, w.today())
+	case !w.today().Before(r.Stay.To):
+		w.t.Errorf("終了日 %v 以降の %v にチェックインできた", r.Stay.To, w.today())
 	case !assigned:
 		w.t.Errorf("初日の部屋がないままチェックインできた")
 	case room.Cleaning != pms.Clean:
