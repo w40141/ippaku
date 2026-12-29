@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,7 +105,9 @@ func (w *world) step() {
 		w.addRoom()
 	case n < 25:
 		w.reserve()
-	case n < 40 && len(w.ids) > 0:
+	case n < 29 && len(w.ids) > 0:
+		w.cancel()
+	case n < 41 && len(w.ids) > 0:
 		w.assign()
 	case n < 45 && len(w.ids) > 0:
 		w.reassign()
@@ -247,6 +250,45 @@ func (w *world) reassign() {
 	}
 }
 
+// cancel は、取消した予約の夜が在庫に戻ることも確かめる。
+func (w *world) cancel() {
+	r := w.target(pms.Confirmed)
+	before := w.h.Availability(r.Stay, w.now)
+	started := r.Stay.From.Before(w.today())
+	got, err := w.h.Cancel(r.ID, w.now)
+	if err != nil {
+		if r.Status == pms.Confirmed && !started {
+			w.t.Errorf("初日を過ぎていない確定の予約を取消できない: %v", err)
+		}
+		return
+	}
+	if started {
+		w.t.Errorf("初日 %v を過ぎた %v に取消できた", r.Stay.From, w.today())
+	}
+	if r.Status != pms.Confirmed {
+		w.t.Errorf("状態 %v の予約を取消できた", r.Status)
+	}
+	if got.Status != pms.Cancelled {
+		w.t.Errorf("取消した予約の状態 = %v, want %v", got.Status, pms.Cancelled)
+	}
+	if cs := w.h.Charges(r.ID); len(cs) != 0 {
+		w.t.Errorf("取消した予約に明細行 %+v がある", cs)
+	}
+	for i, v := range w.h.Availability(r.Stay, w.now) {
+		want := before[i].Rooms
+		if v.RoomTypeID == r.RoomTypeID && v.Date != w.today() {
+			want++
+		}
+		// 今日の夜の空きは清掃済みの部屋の数にもよるので、減らないことだけを確かめる
+		if v.Rooms < want || (v.Date != w.today() && v.Rooms != want) {
+			w.t.Errorf("取消後の空き = %+v, 取消前 = %+v", v, before[i])
+		}
+	}
+	w.assignments = slices.DeleteFunc(w.assignments, func(a *pms.Assignment) bool {
+		return a.ReservationID == r.ID
+	})
+}
+
 // firstRoom は、予約の初日に割り当てた部屋を返す。
 func (w *world) firstRoom(r pms.Reservation) (string, bool) {
 	for _, a := range w.assignments {
@@ -348,6 +390,8 @@ func (w *world) occupies(r *pms.Reservation, d pms.Date) bool {
 		return true
 	case pms.CheckedOut:
 		return d.Before(w.exited[r.ID])
+	case pms.Cancelled:
+		return false
 	}
 	return false
 }
