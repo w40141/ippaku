@@ -11,6 +11,7 @@ var (
 	ErrNotFound            = errors.New("pms: not found")
 	ErrInvalidInput        = errors.New("pms: invalid input")
 	ErrInvalidStay         = errors.New("pms: invalid stay")
+	ErrStayEnded           = errors.New("pms: check-in after the last night")
 	ErrPastStay            = errors.New("pms: stay starts before today")
 	ErrTooEarly            = errors.New("pms: check-in before the first night")
 	ErrTooLate             = errors.New("pms: cancellation after the first day")
