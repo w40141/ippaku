@@ -38,9 +38,5 @@ func (h *Hotel) moveCleaning(
 func (h *Hotel) CleaningTasks() []CleaningTask {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	ts := make([]CleaningTask, len(h.tasks))
-	for i, t := range h.tasks {
-		ts[i] = *t
-	}
-	return ts
+	return values(h.tasks)
 }
